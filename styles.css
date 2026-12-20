@@ -166,9 +166,58 @@ html, body {
   border-color: var(--teal);
 }
 
+.lesson-chip.unit {
+  background: #F4EFE6;
+  border-color: #DECDB3;
+  color: #8E5110;
+}
+
+.lesson-chip.unit.active {
+  background: #B86B14;
+  border-color: #B86B14;
+  color: #fff;
+}
+
 .lesson-chip.fav.active {
   background: var(--accent);
   border-color: var(--accent);
+}
+
+.unit-article {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pitfall-card {
+  border-left: 3px solid var(--amber);
+  background: var(--amber-soft);
+  border-radius: 11px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.pitfall-card.playing {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.pitfall-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 3px;
+}
+
+.pitfall-desc {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.5;
 }
 
 /* Main Content */

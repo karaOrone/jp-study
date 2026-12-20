@@ -1,5 +1,6 @@
 (() => {
   const lessons = (window.JP_LESSONS || []).slice().sort((a, b) => a.num - b.num);
+  const units = window.JP_UNITS || [];
   const kosoado = window.JP_KOSOADO;
   const audioMap = window.JP_AUDIO_MAP || {};
 
@@ -307,13 +308,25 @@
     });
   }
 
-  // Render Top Lesson Switcher
+  // Render Top Lesson Switcher (interleaving every 4-lesson Unit Summary!)
   function renderNav() {
-    const chips = lessons.map(l => `
-      <button class="lesson-chip ${state.view === l.id ? 'active' : ''}" data-view="${l.id}">
-        ${esc(l.title)}
-      </button>
-    `).join('');
+    const unitByAfter = new Map(units.map(u => [u.afterLesson, u]));
+    const chips = lessons.map(l => {
+      let html = `
+        <button class="lesson-chip ${state.view === l.id ? 'active' : ''}" data-view="${l.id}">
+          ${esc(l.title)}
+        </button>
+      `;
+      const u = unitByAfter.get(l.num);
+      if (u) {
+        html += `
+          <button class="lesson-chip unit ${state.view === u.id ? 'active' : ''}" data-view="${u.id}">
+            📖 ${esc(u.chipLabel)}
+          </button>
+        `;
+      }
+      return html;
+    }).join('');
 
     const favCount = state.favorites.length;
     $nav.innerHTML = `
@@ -625,11 +638,74 @@
     });
   }
 
+  function renderUnitSummary(unit) {
+    const articleHtml = `
+      <section class="section-card">
+        <div class="section-head">
+          <h3 class="section-title">${esc(unit.articleTitle)}</h3>
+          <button class="tool-btn primary" data-play-group="unit-article">${PLAY_SVG} 整篇连读</button>
+        </div>
+        <div class="unit-article" data-group-id="unit-article">
+          ${unit.article.map(renderSentenceItem).join('')}
+        </div>
+      </section>
+    `;
+
+    const grammarHtml = `
+      <section class="section-card">
+        <div class="section-head">
+          <h3 class="section-title">本单元核心语法总复盘</h3>
+          <button class="tool-btn" data-play-group="unit-grammar">${PLAY_SVG} 连读例句</button>
+        </div>
+        <div class="example-list" data-group-id="unit-grammar">
+          ${unit.grammarSummary.map(g => `
+            <div style="margin-bottom: 10px;">
+              <div style="font-size:13.5px;font-weight:700;color:var(--ink);margin-bottom:4px;">${esc(g.lesson)}</div>
+              <div class="grammar-pattern" style="font-size:13px;margin-bottom:4px;">${esc(g.pattern)}</div>
+              <div class="grammar-desc" style="margin:0 0 6px;">${formatBold(g.desc)}</div>
+              ${renderSentenceItem(g.example)}
+            </div>
+          `).join('')}
+        </div>
+      </section>
+    `;
+
+    const pitfallsHtml = `
+      <section class="section-card">
+        <h3 class="section-title" style="margin-bottom:10px;">本单元高频易错与音变清单</h3>
+        ${unit.pitfalls.map(p => `
+          <div class="pitfall-card" data-tts="${esc(p.tts)}" data-label="${esc(p.title)}">
+            <div>
+              <div class="pitfall-title">${esc(p.title)}</div>
+              <div class="pitfall-desc">${esc(p.desc)}</div>
+            </div>
+            <span class="play-btn" aria-hidden="true">${PLAY_SVG}</span>
+          </div>
+        `).join('')}
+      </section>
+    `;
+
+    return `
+      <section class="lesson-hero">
+        <span class="hero-badge">${esc(unit.badge)}</span>
+        <h2 class="hero-jp">${esc(unit.title)}</h2>
+        <p class="hero-cn">${esc(unit.subtitle)}</p>
+      </section>
+      ${renderMaskToolbar('连读全部短文与例句')}
+      ${articleHtml}
+      ${grammarHtml}
+      ${pitfallsHtml}
+    `;
+  }
+
   function renderMain() {
     if (state.view === 'kosoado') {
       $main.innerHTML = renderKosoado();
     } else if (state.view === 'favorites') {
       $main.innerHTML = renderFavorites();
+    } else if (state.view.startsWith('u')) {
+      const unit = units.find(u => u.id === state.view) || units[0];
+      $main.innerHTML = renderUnitSummary(unit);
     } else {
       const lesson = lessons.find(l => l.id === state.view) || lessons[0];
       if (state.tab === 'grammar') $main.innerHTML = renderLessonGrammar(lesson);
@@ -685,6 +761,9 @@
         g.examples.forEach(ex => list.push({ type: `${l.title}·语法例句`, jp: ex.jp, kana: ex.kana || '', cn: ex.cn, tts: ex.tts || ex.kana || ex.jp }));
       });
       l.texts.applied.forEach(line => list.push({ type: `${l.title}·应用课文`, jp: line.jp, kana: line.kana || '', cn: line.cn, tts: line.tts || line.kana || line.jp }));
+    });
+    units.forEach(u => {
+      u.article.forEach(line => list.push({ type: `${u.chipLabel}·综合短文`, jp: line.jp, kana: line.kana || '', cn: line.cn, tts: line.tts || line.kana || line.jp }));
     });
     return list;
   }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp-study-v3';
+const CACHE_NAME = 'jp-study-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const CORE_ASSETS = [
   './data/lesson8.js',
   './data/lesson9.js',
   './data/lesson10.js',
+  './data/units.js',
   './data/kosoado.js'
 ];
 
