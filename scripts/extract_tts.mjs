@@ -9,7 +9,11 @@ const dataDir = path.join(appDir, 'data');
 const sandbox = { window: {} };
 vm.createContext(sandbox);
 
-for (const file of ['lesson1.js', 'lesson2.js', 'lesson3.js', 'lesson4.js', 'lesson5.js', 'kosoado.js']) {
+const lessonFiles = fs.readdirSync(dataDir)
+  .filter(f => /^lesson\d+\.js$/.test(f))
+  .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
+
+for (const file of [...lessonFiles, 'kosoado.js']) {
   const code = fs.readFileSync(path.join(dataDir, file), 'utf8');
   vm.runInContext(code, sandbox, { filename: file });
 }

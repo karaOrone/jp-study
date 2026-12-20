@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp-study-v1';
+const CACHE_NAME = 'jp-study-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -6,12 +6,19 @@ const CORE_ASSETS = [
   './app.js',
   './manifest.json',
   './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
   './data/audio_manifest.js',
   './data/lesson1.js',
   './data/lesson2.js',
   './data/lesson3.js',
   './data/lesson4.js',
   './data/lesson5.js',
+  './data/lesson6.js',
+  './data/lesson7.js',
+  './data/lesson8.js',
+  './data/lesson9.js',
+  './data/lesson10.js',
   './data/kosoado.js'
 ];
 
@@ -31,16 +38,35 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+
+  // Audio files are content-hashed: Cache-First for instant offline playback
+  if (url.pathname.includes('/audio/')) {
+    event.respondWith(
+      caches.match(event.request).then(cached => {
+        if (cached) return cached;
+        return fetch(event.request).then(resp => {
+          if (resp && resp.status === 200) {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          }
+          return resp;
+        });
+      })
+    );
+    return;
+  }
+
+  // App code & lesson data: Network-First so updates appear immediately, offline fallback to cache
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request).then(resp => {
+    fetch(event.request)
+      .then(resp => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
         }
         return resp;
-      }).catch(() => cached);
-    })
+      })
+      .catch(() => caches.match(event.request))
   );
 });

@@ -16,9 +16,85 @@
     queueTimer: null
   };
 
-  // Shared Audio Element (iOS Safari friendly)
+  // Instant Web Audio API Engine + Background Preloader (eliminates iOS Safari <audio> buffering lag)
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+  let activeSource = null;
+  let playToken = 0;
+  const bufferCache = new Map(); // url -> Promise<AudioBuffer>
   const audioEl = new Audio();
   audioEl.preload = 'auto';
+
+  function ensureAudioCtx() {
+    if (!AudioCtx) return null;
+    if (!audioCtx) {
+      audioCtx = new AudioCtx();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  // Unlock iOS Safari AudioContext immediately on first touch
+  function unlockIosAudio() {
+    const ctx = ensureAudioCtx();
+    if (ctx) {
+      try {
+        const silent = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (_) {}
+    }
+    document.removeEventListener('touchstart', unlockIosAudio);
+    document.removeEventListener('pointerdown', unlockIosAudio);
+  }
+  document.addEventListener('touchstart', unlockIosAudio, { passive: true });
+  document.addEventListener('pointerdown', unlockIosAudio, { passive: true });
+
+  function loadAudioBuffer(url) {
+    if (bufferCache.has(url)) return bufferCache.get(url);
+    const ctx = ensureAudioCtx();
+    if (!ctx) return Promise.reject(new Error('No AudioContext'));
+    const p = fetch(url)
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then(arr => new Promise((resolve, reject) => {
+        ctx.decodeAudioData(arr, resolve, reject);
+      }))
+      .catch(err => {
+        bufferCache.delete(url);
+        throw err;
+      });
+    bufferCache.set(url, p);
+    return p;
+  }
+
+  function preloadVisibleAudio() {
+    if (!AudioCtx) return;
+    const urls = [];
+    const seen = new Set();
+    $main.querySelectorAll('[data-tts]').forEach(el => {
+      const url = audioMap[el.dataset.tts];
+      if (url && !seen.has(url) && !bufferCache.has(url)) {
+        seen.add(url);
+        urls.push(url);
+      }
+    });
+    if (!urls.length) return;
+    let idx = 0;
+    const concurrency = 4;
+    function pump() {
+      if (idx >= urls.length) return;
+      const u = urls[idx++];
+      loadAudioBuffer(u).catch(() => {}).finally(pump);
+    }
+    for (let i = 0; i < Math.min(concurrency, urls.length); i++) pump();
+  }
 
   const $nav = document.getElementById('lessonNav');
   const $main = document.getElementById('mainContent');
@@ -89,9 +165,17 @@
   }
 
   function stopPlayback() {
+    playToken += 1;
     clearTimeout(state.queueTimer);
     state.queue = [];
     state.queueIdx = -1;
+    if (activeSource) {
+      try {
+        activeSource.onended = null;
+        activeSource.stop();
+      } catch (_) {}
+      activeSource = null;
+    }
     audioEl.pause();
     audioEl.currentTime = 0;
     if ('speechSynthesis' in window) {
@@ -102,6 +186,15 @@
   }
 
   function speakSingle(ttsText, el, onDone) {
+    const token = ++playToken;
+    if (activeSource) {
+      try {
+        activeSource.onended = null;
+        activeSource.stop();
+      } catch (_) {}
+      activeSource = null;
+    }
+    audioEl.pause();
     clearPlayingHighlight();
     if (el) {
       el.classList.add('playing');
@@ -110,23 +203,55 @@
 
     const mappedSrc = audioMap[ttsText];
     if (mappedSrc) {
-      audioEl.onended = () => {
-        if (state.playingEl === el) clearPlayingHighlight();
-        if (onDone) onDone();
-      };
-      audioEl.onerror = () => {
-        fallbackSpeech(ttsText, el, onDone);
-      };
-      audioEl.src = mappedSrc;
-      audioEl.playbackRate = state.rate;
-      const playPromise = audioEl.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => fallbackSpeech(ttsText, el, onDone));
+      const ctx = ensureAudioCtx();
+      if (ctx) {
+        loadAudioBuffer(mappedSrc)
+          .then(buffer => {
+            if (token !== playToken) return;
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.playbackRate.value = state.rate;
+            source.connect(ctx.destination);
+            activeSource = source;
+            source.onended = () => {
+              if (activeSource === source) activeSource = null;
+              if (token !== playToken) return;
+              if (state.playingEl === el) clearPlayingHighlight();
+              if (onDone) onDone();
+            };
+            source.start(0);
+          })
+          .catch(() => {
+            if (token !== playToken) return;
+            playViaHtmlAudio(mappedSrc, ttsText, el, token, onDone);
+          });
+        return;
       }
+      playViaHtmlAudio(mappedSrc, ttsText, el, token, onDone);
       return;
     }
 
     fallbackSpeech(ttsText, el, onDone);
+  }
+
+  function playViaHtmlAudio(mappedSrc, ttsText, el, token, onDone) {
+    audioEl.onended = () => {
+      if (token !== playToken) return;
+      if (state.playingEl === el) clearPlayingHighlight();
+      if (onDone) onDone();
+    };
+    audioEl.onerror = () => {
+      if (token !== playToken) return;
+      fallbackSpeech(ttsText, el, onDone);
+    };
+    audioEl.src = mappedSrc;
+    audioEl.playbackRate = state.rate;
+    const playPromise = audioEl.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        if (token === playToken) fallbackSpeech(ttsText, el, onDone);
+      });
+    }
   }
 
   function fallbackSpeech(ttsText, el, onDone) {
@@ -513,6 +638,7 @@
       else $main.innerHTML = renderLessonTexts(lesson);
     }
     bindMainEvents();
+    preloadVisibleAudio();
   }
 
   function renderAll() {
@@ -618,7 +744,7 @@
   // Audio count status indicator
   const audioCount = Object.keys(audioMap).length;
   if (audioCount > 0) {
-    $audioStatusText.textContent = `初级上 1～5课 · 已内置 ${audioCount} 条真人语音`;
+    $audioStatusText.textContent = `初级上 1～${lessons.length}课 · 已内置 ${audioCount} 条真人语音`;
   }
 
   // Register Service Worker for offline iPhone PWA support

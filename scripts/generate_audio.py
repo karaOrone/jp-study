@@ -27,7 +27,8 @@ def key_hash(text: str) -> str:
     return hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
 
 
-async def generate_with_edge_tts(phrases, voice="ja-JP-NanamiNeural", concurrency=6):
+async def generate_with_edge_tts(phrases, voice="ja-JP-NanamiNeural", concurrency=8):
+    import re
     import edge_tts
 
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
@@ -45,15 +46,17 @@ async def generate_with_edge_tts(phrases, voice="ja-JP-NanamiNeural", concurrenc
             manifest[text] = rel
             done += 1
             return
+        # Strip visual beginner spaces so neural Japanese TTS flows naturally without choppy pauses
+        spoken = re.sub(r"\s+", "", text)
         async with sem:
             for attempt in range(3):
                 try:
-                    comm = edge_tts.Communicate(text, voice=voice)
+                    comm = edge_tts.Communicate(spoken, voice=voice, rate="+0%")
                     await comm.save(str(dest))
                     if dest.exists() and dest.stat().st_size > 800:
                         manifest[text] = rel
                         done += 1
-                        if done % 30 == 0 or done == total:
+                        if done % 40 == 0 or done == total:
                             print(f"[edge-tts] {done}/{total}", flush=True)
                         return
                 except Exception as e:
