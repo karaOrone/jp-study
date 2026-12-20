@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#D64933"/>
+  <rect x="44" y="44" width="424" height="424" rx="84" fill="none" stroke="#F7F5F0" stroke-opacity="0.28" stroke-width="10"/>
+  <text x="256" y="316" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, Hiragino Sans, PingFang SC, sans-serif" font-size="240" font-weight="700">日</text>
+  <text x="256" y="418" text-anchor="middle" fill="#FCECE9" font-family="-apple-system, PingFang SC, sans-serif" font-size="46" font-weight="600" letter-spacing="6">标日随身学</text>
+</svg>

@@ -1,0 +1,27 @@
+{
+  "name": "标日随身学 · 初级上",
+  "short_name": "标日随身学",
+  "description": "《新版中日交流标准日本语》初级上 1～5课 语法、课中拓展词、课后单词与课文点读",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F7F5F0",
+  "theme_color": "#F7F5F0",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

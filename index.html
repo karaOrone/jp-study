@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="标日随身学">
+  <meta name="theme-color" content="#F7F5F0">
+  <title>标日随身学 · 第1～5课</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-row">
+        <div class="brand">
+          <span class="brand-mark">日</span>
+          <div>
+            <h1 class="brand-title">标日随身学</h1>
+            <p class="brand-sub" id="audioStatusText">初级上 · 第1～5课</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="speedBtn" class="pill-btn" aria-label="切换语速">1.0x</button>
+          <button id="searchOpenBtn" class="icon-btn" aria-label="搜索">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Horizontal Lesson Switcher -->
+      <nav class="lesson-nav" id="lessonNav" aria-label="课程切换"></nav>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="main-content" id="mainContent"></main>
+
+    <!-- Floating Audio Queue Bar -->
+    <div id="playerBar" class="player-bar hidden">
+      <div class="player-info">
+        <span class="wave-dots"><i></i><i></i><i></i></span>
+        <span id="playerNowText" class="player-text">正在播放...</span>
+      </div>
+      <div class="player-controls">
+        <span id="playerProgress" class="player-progress">1/10</span>
+        <button id="playerStopBtn" class="stop-btn">停止</button>
+      </div>
+    </div>
+
+    <!-- Bottom Tab Bar (Lesson Sections) -->
+    <nav class="bottom-tabs" id="bottomTabs" aria-label="学习板块">
+      <button class="tab-btn active" data-tab="grammar">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>语法例句</span>
+      </button>
+      <button class="tab-btn" data-tab="inClass">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>课中词汇</span>
+      </button>
+      <button class="tab-btn" data-tab="vocab">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 8h10"/><path d="M7 12h10"/><path d="M7 16h6"/></svg>
+        <span>课后单词</span>
+      </button>
+      <button class="tab-btn" data-tab="texts">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>课文对话</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Search Modal -->
+  <div id="searchModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="search-header">
+        <input id="searchInput" type="search" placeholder="搜索汉字、假名、中文（如：数字、3楼、起きます）" autocomplete="off">
+        <button id="searchCloseBtn" class="text-btn">取消</button>
+      </div>
+      <div id="searchResults" class="search-results"></div>
+    </div>
+  </div>
+
+  <!-- Data Modules -->
+  <script src="data/audio_manifest.js"></script>
+  <script src="data/lesson1.js"></script>
+  <script src="data/lesson2.js"></script>
+  <script src="data/lesson3.js"></script>
+  <script src="data/lesson4.js"></script>
+  <script src="data/lesson5.js"></script>
+  <script src="data/kosoado.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

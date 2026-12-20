@@ -1,0 +1,630 @@
+(() => {
+  const lessons = (window.JP_LESSONS || []).slice().sort((a, b) => a.num - b.num);
+  const kosoado = window.JP_KOSOADO;
+  const audioMap = window.JP_AUDIO_MAP || {};
+
+  const state = {
+    view: lessons[0]?.id || 'l1', // 'l1'..'l5' | 'kosoado' | 'favorites'
+    tab: 'grammar',               // 'grammar' | 'inClass' | 'vocab' | 'texts'
+    hideCn: false,
+    hideKana: false,
+    rate: parseFloat(localStorage.getItem('jp_rate') || '1.0'),
+    favorites: JSON.parse(localStorage.getItem('jp_favs') || '[]'),
+    playingEl: null,
+    queue: [],
+    queueIdx: -1,
+    queueTimer: null
+  };
+
+  // Shared Audio Element (iOS Safari friendly)
+  const audioEl = new Audio();
+  audioEl.preload = 'auto';
+
+  const $nav = document.getElementById('lessonNav');
+  const $main = document.getElementById('mainContent');
+  const $bottomTabs = document.getElementById('bottomTabs');
+  const $speedBtn = document.getElementById('speedBtn');
+  const $playerBar = document.getElementById('playerBar');
+  const $playerNowText = document.getElementById('playerNowText');
+  const $playerProgress = document.getElementById('playerProgress');
+  const $playerStopBtn = document.getElementById('playerStopBtn');
+  const $audioStatusText = document.getElementById('audioStatusText');
+  const $searchModal = document.getElementById('searchModal');
+  const $searchInput = document.getElementById('searchInput');
+  const $searchResults = document.getElementById('searchResults');
+
+  const PLAY_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+
+  // Helper: escape HTML
+  function esc(str = '') {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatBold(str = '') {
+    return esc(str).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  }
+
+  function saveFavs() {
+    localStorage.setItem('jp_favs', JSON.stringify(state.favorites));
+  }
+
+  function favKey(item) {
+    return `${item.jp}||${item.kana || ''}`;
+  }
+
+  function isFav(item) {
+    const key = favKey(item);
+    return state.favorites.some(f => favKey(f) === key);
+  }
+
+  function toggleFav(item) {
+    const key = favKey(item);
+    const idx = state.favorites.findIndex(f => favKey(f) === key);
+    if (idx >= 0) {
+      state.favorites.splice(idx, 1);
+    } else {
+      state.favorites.unshift({
+        jp: item.jp,
+        kana: item.kana || '',
+        tone: item.tone || '',
+        cn: item.cn || '',
+        tts: item.tts || item.kana || item.jp,
+        lessonTitle: item.lessonTitle || ''
+      });
+    }
+    saveFavs();
+    renderNav();
+  }
+
+  // Audio playback with pre-generated MP3/M4A + iOS SpeechSynthesis fallback
+  function clearPlayingHighlight() {
+    if (state.playingEl) {
+      state.playingEl.classList.remove('playing');
+      state.playingEl = null;
+    }
+  }
+
+  function stopPlayback() {
+    clearTimeout(state.queueTimer);
+    state.queue = [];
+    state.queueIdx = -1;
+    audioEl.pause();
+    audioEl.currentTime = 0;
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    clearPlayingHighlight();
+    $playerBar.classList.add('hidden');
+  }
+
+  function speakSingle(ttsText, el, onDone) {
+    clearPlayingHighlight();
+    if (el) {
+      el.classList.add('playing');
+      state.playingEl = el;
+    }
+
+    const mappedSrc = audioMap[ttsText];
+    if (mappedSrc) {
+      audioEl.onended = () => {
+        if (state.playingEl === el) clearPlayingHighlight();
+        if (onDone) onDone();
+      };
+      audioEl.onerror = () => {
+        fallbackSpeech(ttsText, el, onDone);
+      };
+      audioEl.src = mappedSrc;
+      audioEl.playbackRate = state.rate;
+      const playPromise = audioEl.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => fallbackSpeech(ttsText, el, onDone));
+      }
+      return;
+    }
+
+    fallbackSpeech(ttsText, el, onDone);
+  }
+
+  function fallbackSpeech(ttsText, el, onDone) {
+    if (!('speechSynthesis' in window)) {
+      if (state.playingEl === el) clearPlayingHighlight();
+      if (onDone) onDone();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(ttsText);
+    utter.lang = 'ja-JP';
+    utter.rate = state.rate;
+    const voices = window.speechSynthesis.getVoices();
+    const jpVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ja'));
+    if (jpVoice) utter.voice = jpVoice;
+    utter.onend = () => {
+      if (state.playingEl === el) clearPlayingHighlight();
+      if (onDone) onDone();
+    };
+    utter.onerror = () => {
+      if (state.playingEl === el) clearPlayingHighlight();
+      if (onDone) onDone();
+    };
+    window.speechSynthesis.speak(utter);
+  }
+
+  function playQueue(items) {
+    stopPlayback();
+    if (!items || !items.length) return;
+    state.queue = items;
+    state.queueIdx = 0;
+    const isLessonView = state.view.startsWith('l');
+    $playerBar.classList.toggle('no-tabs', !isLessonView);
+    $playerBar.classList.remove('hidden');
+    playNextInQueue();
+  }
+
+  function playNextInQueue() {
+    if (state.queueIdx < 0 || state.queueIdx >= state.queue.length) {
+      stopPlayback();
+      return;
+    }
+    const current = state.queue[state.queueIdx];
+    $playerNowText.textContent = current.label || current.tts;
+    $playerProgress.textContent = `${state.queueIdx + 1}/${state.queue.length}`;
+    if (current.el) {
+      current.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    speakSingle(current.tts, current.el, () => {
+      if (state.queueIdx < 0) return;
+      state.queueIdx += 1;
+      state.queueTimer = setTimeout(playNextInQueue, 450);
+    });
+  }
+
+  // Render Top Lesson Switcher
+  function renderNav() {
+    const chips = lessons.map(l => `
+      <button class="lesson-chip ${state.view === l.id ? 'active' : ''}" data-view="${l.id}">
+        ${esc(l.title)}
+      </button>
+    `).join('');
+
+    const favCount = state.favorites.length;
+    $nav.innerHTML = `
+      ${chips}
+      <button class="lesson-chip special ${state.view === 'kosoado' ? 'active' : ''}" data-view="kosoado">こそあど</button>
+      <button class="lesson-chip fav ${state.view === 'favorites' ? 'active' : ''}" data-view="favorites">★ 生词本${favCount ? ` (${favCount})` : ''}</button>
+    `;
+
+    $nav.querySelectorAll('.lesson-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopPlayback();
+        state.view = btn.dataset.view;
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    });
+  }
+
+  function renderTabs() {
+    const isLesson = state.view.startsWith('l');
+    $bottomTabs.classList.toggle('hidden', !isLesson);
+    $bottomTabs.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === state.tab);
+    });
+  }
+
+  function renderHero(lesson) {
+    return `
+      <section class="lesson-hero">
+        <div class="hero-top">
+          <div>
+            <span class="hero-badge">${esc(lesson.title)} · 标日初级上</span>
+            <h2 class="hero-jp">${esc(lesson.jpTitle)}</h2>
+            <p class="hero-cn">${esc(lesson.cnTitle)}</p>
+          </div>
+          <button class="play-btn" data-tts="${esc(lesson.texts.basic[0]?.tts || lesson.jpTitle)}" aria-label="朗读标题">${PLAY_SVG}</button>
+        </div>
+        <p class="hero-summary">${esc(lesson.summary)}</p>
+      </section>
+    `;
+  }
+
+  function renderMaskToolbar(playAllLabel) {
+    return `
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button class="tool-btn ${state.hideCn ? 'active' : ''}" data-action="toggleCn">${state.hideCn ? '显示中文' : '隐藏中文'}</button>
+          <button class="tool-btn ${state.hideKana ? 'active' : ''}" data-action="toggleKana">${state.hideKana ? '显示假名' : '隐藏假名'}</button>
+        </div>
+        <button class="tool-btn primary" data-action="playAll">${PLAY_SVG} ${esc(playAllLabel)}</button>
+      </div>
+    `;
+  }
+
+  function renderWordCard(item, lessonTitle) {
+    const starred = isFav(item);
+    const sameKana = item.jp === item.kana;
+    const tts = item.tts || item.kana || item.jp;
+    return `
+      <div class="word-card" data-tts="${esc(tts)}" data-label="${esc(item.jp)}">
+        <div class="word-main">
+          <div class="word-top">
+            <span class="word-jp">${esc(item.jp)}</span>
+            ${item.tone && item.tone !== '—' ? `<span class="word-tone">${esc(item.tone)}</span>` : ''}
+            ${item.pos ? `<span class="word-pos">${esc(item.pos)}</span>` : ''}
+            ${item.tag ? `<span class="word-tag">${esc(item.tag)}</span>` : ''}
+          </div>
+          ${!sameKana && item.kana ? `<div class="word-kana ${state.hideKana ? 'masked' : ''}">${esc(item.kana)}</div>` : ''}
+          <div class="word-cn ${state.hideCn ? 'masked' : ''}">${esc(item.cn)}</div>
+        </div>
+        <div class="word-actions">
+          <button class="star-btn ${starred ? 'starred' : ''}" data-star="1" data-item='${esc(JSON.stringify({ jp: item.jp, kana: item.kana || '', tone: item.tone || '', cn: item.cn || '', tts, lessonTitle }))}' aria-label="收藏">★</button>
+          <span class="play-btn" aria-hidden="true">${PLAY_SVG}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSentenceItem(s) {
+    const tts = s.tts || s.kana || s.jp;
+    return `
+      <div class="sentence-item" data-tts="${esc(tts)}" data-label="${esc(s.jp)}">
+        <div class="sentence-body">
+          ${s.speaker ? `<div class="speaker-row"><span class="speaker-badge">${esc(s.speaker)}</span></div>` : ''}
+          <div class="sentence-jp">${esc(s.jp)}</div>
+          ${s.kana && s.kana !== s.jp ? `<div class="sentence-kana ${state.hideKana ? 'masked' : ''}">${esc(s.kana)}</div>` : ''}
+          <div class="sentence-cn ${state.hideCn ? 'masked' : ''}">${esc(s.cn)}</div>
+        </div>
+        <span class="play-btn" aria-hidden="true">${PLAY_SVG}</span>
+      </div>
+    `;
+  }
+
+  function renderLessonGrammar(lesson) {
+    const cards = lesson.grammar.map(g => `
+      <section class="section-card">
+        <h3 class="section-title">${esc(g.title)}</h3>
+        <div class="grammar-pattern-row" data-tts="${esc(g.patternTts || g.examples[0]?.tts || '')}" data-label="${esc(g.pattern)}">
+          <span class="grammar-pattern">${esc(g.pattern)}</span>
+          <span class="play-btn" aria-hidden="true">${PLAY_SVG}</span>
+        </div>
+        <p class="grammar-desc">${formatBold(g.desc)}</p>
+        <div class="example-list">
+          ${g.examples.map(renderSentenceItem).join('')}
+        </div>
+      </section>
+    `).join('');
+
+    return renderHero(lesson) + renderMaskToolbar('连读本课例句') + cards;
+  }
+
+  function renderLessonInClass(lesson) {
+    const groupsHtml = lesson.inClassGroups.map((g, idx) => `
+      <section class="section-card">
+        <div class="section-head">
+          <h3 class="section-title">${esc(g.group)}</h3>
+          <button class="tool-btn" data-play-group="inclass-${idx}">${PLAY_SVG} 连读</button>
+        </div>
+        ${g.note ? `<p class="section-note">${esc(g.note)}</p>` : ''}
+        <div class="word-list" data-group-id="inclass-${idx}">
+          ${g.items.map(it => renderWordCard(it, lesson.title)).join('')}
+        </div>
+      </section>
+    `).join('');
+
+    return renderHero(lesson) + renderMaskToolbar('连读全部课中词') + groupsHtml;
+  }
+
+  function renderLessonVocab(lesson) {
+    return `
+      ${renderHero(lesson)}
+      ${renderMaskToolbar(`连读课后单词 (${lesson.vocab.length})`)}
+      <div class="word-list">
+        ${lesson.vocab.map(it => renderWordCard(it, lesson.title)).join('')}
+      </div>
+    `;
+  }
+
+  function renderLessonTexts(lesson) {
+    const basicHtml = `
+      <section class="section-card">
+        <div class="section-head">
+          <h3 class="section-title">基本课文（4大核心句型）</h3>
+          <button class="tool-btn" data-play-group="basic">${PLAY_SVG} 连读</button>
+        </div>
+        <div class="example-list" data-group-id="basic">
+          ${lesson.texts.basic.map(renderSentenceItem).join('')}
+        </div>
+      </section>
+    `;
+
+    const dialogsHtml = lesson.texts.dialogs.map((d, idx) => `
+      <section class="section-card">
+        <div class="section-head">
+          <h3 class="section-title">${esc(d.label)}</h3>
+          <button class="tool-btn" data-play-group="dialog-${idx}">${PLAY_SVG} 连读</button>
+        </div>
+        <div class="example-list" data-group-id="dialog-${idx}">
+          ${d.lines.map(renderSentenceItem).join('')}
+        </div>
+      </section>
+    `).join('');
+
+    const appliedHtml = `
+      <section class="section-card">
+        <div class="section-head">
+          <h3 class="section-title">${esc(lesson.texts.appliedTitle)}</h3>
+          <button class="tool-btn primary" data-play-group="applied">${PLAY_SVG} 连读整篇</button>
+        </div>
+        <div class="example-list" data-group-id="applied">
+          ${lesson.texts.applied.map(renderSentenceItem).join('')}
+        </div>
+      </section>
+    `;
+
+    return renderHero(lesson) + renderMaskToolbar('连读整课课文') + basicHtml + dialogsHtml + appliedHtml;
+  }
+
+  function renderKosoado() {
+    const seriesHtml = kosoado.series.map(s => `
+      <div class="series-card">
+        <div class="series-head">
+          <span class="series-prefix">${esc(s.prefix)}</span>
+          <span class="series-tag">${esc(s.tag)}</span>
+        </div>
+        <div class="series-desc">${esc(s.desc)}</div>
+      </div>
+    `).join('');
+
+    const rowsHtml = kosoado.rows.map(r => `
+      <section class="koso-group">
+        <h3 class="koso-group-title">${esc(r.category)}</h3>
+        <p class="koso-group-tip">${esc(r.tip)}</p>
+        <div class="koso-cells">
+          ${r.cells.map(c => {
+            if (!c.tts) {
+              return `<div class="koso-cell empty"><span>—</span></div>`;
+            }
+            return `
+              <div class="koso-cell" data-tts="${esc(c.tts)}" data-label="${esc(c.jp)}">
+                <div>
+                  <div class="koso-jp">${esc(c.jp)} ${c.tone ? `<span class="word-tone">${esc(c.tone)}</span>` : ''}</div>
+                  ${c.kana ? `<div class="koso-kana">${esc(c.kana)}</div>` : ''}
+                  <div class="koso-cn">${esc(c.cn)}</div>
+                </div>
+                <span class="play-btn" aria-hidden="true">${PLAY_SVG}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `).join('');
+
+    const notesHtml = kosoado.notes.map(n => `
+      <section class="section-card">
+        <h3 class="section-title">${esc(n.title)}</h3>
+        <p class="grammar-desc">${esc(n.desc)}</p>
+        ${renderSentenceItem(n.example)}
+      </section>
+    `).join('');
+
+    return `
+      <section class="lesson-hero">
+        <span class="hero-badge">高频专题速查</span>
+        <h2 class="hero-jp">${esc(kosoado.title)}</h2>
+        <p class="hero-cn">${esc(kosoado.subtitle)}</p>
+      </section>
+      <div class="series-grid">${seriesHtml}</div>
+      ${rowsHtml}
+      ${notesHtml}
+    `;
+  }
+
+  function renderFavorites() {
+    if (!state.favorites.length) {
+      return `
+        <div class="empty-state">
+          <p><strong>生词本还是空的</strong></p>
+          <p>在任意课中词汇或课后单词里点击右侧「★」，就可以把不熟的词和数字音变收进来反复听写复习。</p>
+        </div>
+      `;
+    }
+    return `
+      <section class="lesson-hero">
+        <span class="hero-badge">专属复习本</span>
+        <h2 class="hero-jp">我的生词本（${state.favorites.length}词）</h2>
+        <p class="hero-cn">点击词条听读音，开启「隐藏中文/假名」自测记忆</p>
+      </section>
+      ${renderMaskToolbar('连读全部生词')}
+      <div class="word-list">
+        ${state.favorites.map(it => renderWordCard(it, it.lessonTitle || '')).join('')}
+      </div>
+    `;
+  }
+
+  function bindMainEvents() {
+    // Toolbar toggles
+    $main.querySelectorAll('[data-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.action;
+        if (act === 'toggleCn') {
+          state.hideCn = !state.hideCn;
+          renderMain();
+        } else if (act === 'toggleKana') {
+          state.hideKana = !state.hideKana;
+          renderMain();
+        } else if (act === 'playAll') {
+          const nodes = Array.from($main.querySelectorAll('.word-card[data-tts], .sentence-item[data-tts]'));
+          playQueue(nodes.map(el => ({ tts: el.dataset.tts, label: el.dataset.label, el })));
+        }
+      });
+    });
+
+    // Section play-group buttons
+    $main.querySelectorAll('[data-play-group]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const gid = btn.dataset.playGroup;
+        const container = $main.querySelector(`[data-group-id="${gid}"]`);
+        if (!container) return;
+        const nodes = Array.from(container.querySelectorAll('[data-tts]'));
+        playQueue(nodes.map(el => ({ tts: el.dataset.tts, label: el.dataset.label, el })));
+      });
+    });
+
+    // Individual audio taps
+    $main.querySelectorAll('[data-tts]').forEach(el => {
+      el.addEventListener('click', e => {
+        if (e.target.closest('[data-star]')) return;
+        stopPlayback();
+        if (state.hideCn || state.hideKana) {
+          el.classList.toggle('revealed');
+        }
+        speakSingle(el.dataset.tts, el);
+      });
+    });
+
+    // Star / bookmark
+    $main.querySelectorAll('[data-star]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        const item = JSON.parse(btn.dataset.item);
+        toggleFav(item);
+        if (state.view === 'favorites') {
+          renderMain();
+        } else {
+          btn.classList.toggle('starred', isFav(item));
+        }
+      });
+    });
+  }
+
+  function renderMain() {
+    if (state.view === 'kosoado') {
+      $main.innerHTML = renderKosoado();
+    } else if (state.view === 'favorites') {
+      $main.innerHTML = renderFavorites();
+    } else {
+      const lesson = lessons.find(l => l.id === state.view) || lessons[0];
+      if (state.tab === 'grammar') $main.innerHTML = renderLessonGrammar(lesson);
+      else if (state.tab === 'inClass') $main.innerHTML = renderLessonInClass(lesson);
+      else if (state.tab === 'vocab') $main.innerHTML = renderLessonVocab(lesson);
+      else $main.innerHTML = renderLessonTexts(lesson);
+    }
+    bindMainEvents();
+  }
+
+  function renderAll() {
+    renderNav();
+    renderTabs();
+    renderMain();
+  }
+
+  // Bottom tabs click
+  $bottomTabs.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      stopPlayback();
+      state.tab = btn.dataset.tab;
+      renderTabs();
+      renderMain();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  });
+
+  // Playback speed toggle
+  function updateSpeedUI() {
+    $speedBtn.textContent = state.rate < 1 ? '0.75x 慢' : '1.0x';
+    $speedBtn.classList.toggle('slow', state.rate < 1);
+  }
+  updateSpeedUI();
+  $speedBtn.addEventListener('click', () => {
+    state.rate = state.rate < 1 ? 1.0 : 0.75;
+    localStorage.setItem('jp_rate', String(state.rate));
+    audioEl.playbackRate = state.rate;
+    updateSpeedUI();
+  });
+
+  $playerStopBtn.addEventListener('click', stopPlayback);
+
+  // Global Search
+  function buildSearchIndex() {
+    const list = [];
+    lessons.forEach(l => {
+      l.inClassGroups.forEach(g => {
+        g.items.forEach(it => list.push({ type: `${l.title}·课中词`, jp: it.jp, kana: it.kana || '', cn: it.cn, tts: it.tts || it.kana || it.jp }));
+      });
+      l.vocab.forEach(it => list.push({ type: `${l.title}·课后词`, jp: it.jp, kana: it.kana || '', cn: it.cn, tts: it.tts || it.kana || it.jp }));
+      l.grammar.forEach(g => {
+        g.examples.forEach(ex => list.push({ type: `${l.title}·语法例句`, jp: ex.jp, kana: ex.kana || '', cn: ex.cn, tts: ex.tts || ex.kana || ex.jp }));
+      });
+      l.texts.applied.forEach(line => list.push({ type: `${l.title}·应用课文`, jp: line.jp, kana: line.kana || '', cn: line.cn, tts: line.tts || line.kana || line.jp }));
+    });
+    return list;
+  }
+
+  const searchIndex = buildSearchIndex();
+
+  function renderSearch(q) {
+    const query = q.trim().toLowerCase();
+    if (!query) {
+      $searchResults.innerHTML = '<div class="empty-state">输入汉字、假名或中文关键词<br>例如：3階、よじ、いっぷん、いくら、起床</div>';
+      return;
+    }
+    const matches = searchIndex.filter(it =>
+      it.jp.toLowerCase().includes(query) ||
+      it.kana.toLowerCase().includes(query) ||
+      it.cn.toLowerCase().includes(query) ||
+      it.type.toLowerCase().includes(query)
+    ).slice(0, 40);
+
+    if (!matches.length) {
+      $searchResults.innerHTML = '<div class="empty-state">没有找到相关词条</div>';
+      return;
+    }
+
+    $searchResults.innerHTML = `<div class="example-list">${matches.map(m => `
+      <div class="sentence-item" data-tts="${esc(m.tts)}">
+        <div class="sentence-body">
+          <div class="speaker-row"><span class="speaker-badge">${esc(m.type)}</span></div>
+          <div class="sentence-jp">${esc(m.jp)}</div>
+          ${m.kana && m.kana !== m.jp ? `<div class="sentence-kana">${esc(m.kana)}</div>` : ''}
+          <div class="sentence-cn">${esc(m.cn)}</div>
+        </div>
+        <span class="play-btn" aria-hidden="true">${PLAY_SVG}</span>
+      </div>
+    `).join('')}</div>`;
+
+    $searchResults.querySelectorAll('[data-tts]').forEach(el => {
+      el.addEventListener('click', () => {
+        stopPlayback();
+        speakSingle(el.dataset.tts, el);
+      });
+    });
+  }
+
+  document.getElementById('searchOpenBtn').addEventListener('click', () => {
+    $searchModal.classList.remove('hidden');
+    renderSearch($searchInput.value);
+    setTimeout(() => $searchInput.focus(), 60);
+  });
+
+  document.getElementById('searchCloseBtn').addEventListener('click', () => {
+    $searchModal.classList.add('hidden');
+  });
+
+  $searchInput.addEventListener('input', () => renderSearch($searchInput.value));
+
+  // Audio count status indicator
+  const audioCount = Object.keys(audioMap).length;
+  if (audioCount > 0) {
+    $audioStatusText.textContent = `初级上 1～5课 · 已内置 ${audioCount} 条真人语音`;
+  }
+
+  // Register Service Worker for offline iPhone PWA support
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  renderAll();
+})();
