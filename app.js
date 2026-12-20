@@ -823,7 +823,7 @@
   // Audio count status indicator
   const audioCount = Object.keys(audioMap).length;
   if (audioCount > 0) {
-    $audioStatusText.textContent = `初级上 1～${lessons.length}课 · 已内置 ${audioCount} 条真人语音`;
+    $audioStatusText.textContent = `1～${lessons.length}课 · ${audioCount}条语音 (VOICEVOX:No.7)`;
   }
 
   // Register Service Worker for offline iPhone PWA support

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp-study-v4';
+const CACHE_NAME = 'jp-study-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
