@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp-study-v5';
+const CACHE_NAME = 'jp-study-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,20 @@ const CORE_ASSETS = [
   './data/lesson8.js',
   './data/lesson9.js',
   './data/lesson10.js',
+  './data/lesson11.js',
+  './data/lesson12.js',
+  './data/lesson13.js',
+  './data/lesson14.js',
+  './data/lesson15.js',
+  './data/lesson16.js',
+  './data/lesson17.js',
+  './data/lesson18.js',
+  './data/lesson19.js',
+  './data/lesson20.js',
+  './data/lesson21.js',
+  './data/lesson22.js',
+  './data/lesson23.js',
+  './data/lesson24.js',
   './data/units.js',
   './data/kosoado.js'
 ];

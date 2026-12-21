@@ -27,15 +27,23 @@ def key_hash(text: str) -> str:
     return hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
 
 
-async def generate_with_edge_tts(phrases, voice="ja-JP-NanamiNeural", concurrency=8):
+async def generate_with_edge_tts(phrases, voice="ja-JP-NanamiNeural", concurrency=8, existing_manifest=None):
     import re
     import edge_tts
 
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     sem = asyncio.Semaphore(concurrency)
-    manifest = {}
+    manifest = dict(existing_manifest or {})
+    # Only synthesize phrases that don't already have a VOICEVOX vv_*.m4a entry!
+    pending = []
+    for p in phrases:
+        cur = manifest.get(p, "")
+        if cur.startswith("audio/vv_") and (APP_DIR / cur).exists():
+            continue
+        pending.append(p)
     done = 0
-    total = len(phrases)
+    total = len(pending)
+    print(f"[edge-tts] preserving {len(phrases) - total} VOICEVOX words, processing {total} sentences/phrases", flush=True)
 
     async def synth_one(text):
         nonlocal done
@@ -64,7 +72,7 @@ async def generate_with_edge_tts(phrases, voice="ja-JP-NanamiNeural", concurrenc
                         print(f"[warn] failed: {text} -> {e}", file=sys.stderr)
                     await asyncio.sleep(0.8 * (attempt + 1))
 
-    await asyncio.gather(*(synth_one(p) for p in phrases))
+    await asyncio.gather(*(synth_one(p) for p in pending))
     return manifest
 
 
@@ -139,10 +147,18 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "auto"
     manifest = {}
 
+    existing = {}
+    if MANIFEST_PATH.exists():
+        import re
+        raw = MANIFEST_PATH.read_text(encoding="utf-8")
+        m = re.search(r"window\.JP_AUDIO_MAP\s*=\s*(\{.*\});", raw, re.S)
+        if m:
+            existing = json.loads(m.group(1))
+
     if mode in ("auto", "edge"):
         try:
             import edge_tts  # noqa: F401
-            manifest = asyncio.run(generate_with_edge_tts(phrases))
+            manifest = asyncio.run(generate_with_edge_tts(phrases, existing_manifest=existing))
         except ImportError:
             if mode == "edge":
                 print("edge-tts not installed.", file=sys.stderr)

@@ -70,8 +70,8 @@ def normalize_to_voicevox_kata(kana: str) -> str:
     if s in SPECIAL_KANA_OVERRIDES:
         return SPECIAL_KANA_OVERRIDES[s]
     kata = hira_to_kata(s)
-    # Replace を -> オ
-    kata = kata.replace("ヲ", "オ")
+    # Replace ヲ->オ, ヅ->ズ, ヂ->ジ for VOICEVOX AquesTalk kana compatibility
+    kata = kata.replace("ヲ", "オ").replace("ヅ", "ズ").replace("ヂ", "ジ")
     # Expand long vowel mark ー based on preceding character's vowel
     expanded = []
     for ch in kata:

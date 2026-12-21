@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="标日随身学">
   <meta name="theme-color" content="#F7F5F0">
-  <title>标日随身学 · 第1～10课</title>
+  <title>标日随身学 · 初级上 1～24课</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="icon-192.png">
@@ -22,11 +22,12 @@
           <span class="brand-mark">日</span>
           <div>
             <h1 class="brand-title">标日随身学</h1>
-            <p class="brand-sub" id="audioStatusText">初级上 · 第1～10课</p>
+            <p class="brand-sub" id="audioStatusText">初级上 · 第1～24课</p>
           </div>
         </div>
         <div class="header-actions">
           <button id="speedBtn" class="pill-btn" aria-label="切换语速">1.0x</button>
+          <button id="catalogOpenBtn" class="pill-btn" aria-label="全册目录">目录</button>
           <button id="searchOpenBtn" class="icon-btn" aria-label="搜索">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           </button>
@@ -73,6 +74,17 @@
     </nav>
   </div>
 
+  <!-- Catalog Modal (All 24 Lessons + 6 Unit Summaries) -->
+  <div id="catalogModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="search-header">
+        <h2 style="margin:0;font-size:16px;font-weight:700;flex:1;">初级上全册目录（1～24课）</h2>
+        <button id="catalogCloseBtn" class="text-btn">关闭</button>
+      </div>
+      <div id="catalogBody" class="search-results"></div>
+    </div>
+  </div>
+
   <!-- Search Modal -->
   <div id="searchModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-sheet">
@@ -96,6 +108,20 @@
   <script src="data/lesson8.js"></script>
   <script src="data/lesson9.js"></script>
   <script src="data/lesson10.js"></script>
+  <script src="data/lesson11.js"></script>
+  <script src="data/lesson12.js"></script>
+  <script src="data/lesson13.js"></script>
+  <script src="data/lesson14.js"></script>
+  <script src="data/lesson15.js"></script>
+  <script src="data/lesson16.js"></script>
+  <script src="data/lesson17.js"></script>
+  <script src="data/lesson18.js"></script>
+  <script src="data/lesson19.js"></script>
+  <script src="data/lesson20.js"></script>
+  <script src="data/lesson21.js"></script>
+  <script src="data/lesson22.js"></script>
+  <script src="data/lesson23.js"></script>
+  <script src="data/lesson24.js"></script>
   <script src="data/units.js"></script>
   <script src="data/kosoado.js"></script>
   <script src="app.js"></script>

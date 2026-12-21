@@ -4,8 +4,10 @@
   const kosoado = window.JP_KOSOADO;
   const audioMap = window.JP_AUDIO_MAP || {};
 
+  const savedView = localStorage.getItem('jp_last_view');
+  const validViews = new Set([...lessons.map(l => l.id), ...units.map(u => u.id), 'kosoado', 'favorites']);
   const state = {
-    view: lessons[0]?.id || 'l1', // 'l1'..'l5' | 'kosoado' | 'favorites'
+    view: validViews.has(savedView) ? savedView : (lessons[0]?.id || 'l1'),
     tab: 'grammar',               // 'grammar' | 'inClass' | 'vocab' | 'texts'
     hideCn: false,
     hideKana: false,
@@ -339,10 +341,16 @@
       btn.addEventListener('click', () => {
         stopPlayback();
         state.view = btn.dataset.view;
+        localStorage.setItem('jp_last_view', state.view);
         renderAll();
         window.scrollTo({ top: 0, behavior: 'instant' });
       });
     });
+
+    const activeChip = $nav.querySelector('.lesson-chip.active');
+    if (activeChip) {
+      activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
   }
 
   function renderTabs() {
@@ -819,6 +827,78 @@
   });
 
   $searchInput.addEventListener('input', () => renderSearch($searchInput.value));
+
+  // Full 24-lesson Catalog Modal
+  const $catalogModal = document.getElementById('catalogModal');
+  const $catalogBody = document.getElementById('catalogBody');
+
+  function renderCatalog() {
+    const unitByAfter = new Map(units.map(u => [u.afterLesson, u]));
+    let html = '';
+    for (let uIdx = 0; uIdx < lessons.length; uIdx += 4) {
+      const slice = lessons.slice(uIdx, uIdx + 4);
+      const unitNum = Math.floor(uIdx / 4) + 1;
+      const lastLessonNum = slice[slice.length - 1].num;
+      const unitObj = unitByAfter.get(lastLessonNum);
+      html += `
+        <div class="cat-unit-block">
+          <div class="cat-unit-head">第 ${unitNum} 单元（第${slice[0].num}～${lastLessonNum}课）</div>
+          <div class="cat-grid">
+            ${slice.map(l => `
+              <button class="cat-item ${state.view === l.id ? 'active' : ''}" data-jump="${l.id}">
+                <div class="cat-num">${esc(l.title)}</div>
+                <div class="cat-title">${esc(l.cnTitle)}</div>
+              </button>
+            `).join('')}
+          </div>
+          ${unitObj ? `
+            <button class="cat-unit-btn ${state.view === unitObj.id ? 'active' : ''}" data-jump="${unitObj.id}">
+              📖 ${esc(unitObj.title)}
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+    html += `
+      <div class="cat-unit-block">
+        <div class="cat-unit-head">专题与收藏</div>
+        <div class="cat-grid">
+          <button class="cat-item ${state.view === 'kosoado' ? 'active' : ''}" data-jump="kosoado">
+            <div class="cat-num">专题速查</div>
+            <div class="cat-title">こそあど指示词全解</div>
+          </button>
+          <button class="cat-item ${state.view === 'favorites' ? 'active' : ''}" data-jump="favorites">
+            <div class="cat-num">★ 复习本</div>
+            <div class="cat-title">我的生词本 (${state.favorites.length})</div>
+          </button>
+        </div>
+      </div>
+    `;
+    $catalogBody.innerHTML = html;
+    $catalogBody.querySelectorAll('[data-jump]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopPlayback();
+        state.view = btn.dataset.jump;
+        localStorage.setItem('jp_last_view', state.view);
+        $catalogModal.classList.add('hidden');
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    });
+  }
+
+  document.getElementById('catalogOpenBtn').addEventListener('click', () => {
+    renderCatalog();
+    $catalogModal.classList.remove('hidden');
+  });
+
+  document.getElementById('catalogCloseBtn').addEventListener('click', () => {
+    $catalogModal.classList.add('hidden');
+  });
+
+  $catalogModal.addEventListener('click', e => {
+    if (e.target === $catalogModal) $catalogModal.classList.add('hidden');
+  });
 
   // Audio count status indicator
   const audioCount = Object.keys(audioMap).length;
