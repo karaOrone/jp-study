@@ -51,6 +51,8 @@ for (const n of sandbox.window.JP_KOSOADO?.notes || []) {
 }
 for (const u of sandbox.window.JP_UNITS || []) {
   for (const ln of u.article || []) add(ln.tts || ln.kana || ln.jp);
+  for (const ln of u.sceneDialog?.lines || []) add(ln.tts || ln.kana || ln.jp);
+  for (const it of u.wordSpring?.items || []) add(it.tts || it.kana || it.jp);
   for (const g of u.grammarSummary || []) add(g.example?.tts);
   for (const p of u.pitfalls || []) add(p.tts);
 }

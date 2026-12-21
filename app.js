@@ -693,6 +693,30 @@
       </section>
     `;
 
+    const sceneHtml = unit.sceneDialog && unit.sceneDialog.lines && unit.sceneDialog.lines.length ? `
+      <section class="section-card">
+        <div class="section-head">
+          <h3 class="section-title">${esc(unit.sceneDialog.title || '实用场景对话')}</h3>
+          <button class="tool-btn" data-play-group="unit-scene">${PLAY_SVG} 连读对话</button>
+        </div>
+        <div class="unit-article" data-group-id="unit-scene">
+          ${unit.sceneDialog.lines.map(renderSentenceItem).join('')}
+        </div>
+      </section>
+    ` : '';
+
+    const wordSpringHtml = unit.wordSpring && unit.wordSpring.items && unit.wordSpring.items.length ? `
+      <section class="section-card">
+        <div class="section-head">
+          <h3 class="section-title">${esc(unit.wordSpring.title || '词语之泉')} (${unit.wordSpring.items.length}词)</h3>
+          <button class="tool-btn" data-play-group="unit-spring">${PLAY_SVG} 连读词表</button>
+        </div>
+        <div class="word-list" data-group-id="unit-spring">
+          ${unit.wordSpring.items.map(it => renderWordCard(it, `${unit.chipLabel}·词语之泉`)).join('')}
+        </div>
+      </section>
+    ` : '';
+
     return `
       <section class="lesson-hero">
         <span class="hero-badge">${esc(unit.badge)}</span>
@@ -701,6 +725,8 @@
       </section>
       ${renderMaskToolbar('连读全部短文与例句')}
       ${articleHtml}
+      ${sceneHtml}
+      ${wordSpringHtml}
       ${grammarHtml}
       ${pitfallsHtml}
     `;
@@ -771,7 +797,13 @@
       l.texts.applied.forEach(line => list.push({ type: `${l.title}·应用课文`, jp: line.jp, kana: line.kana || '', cn: line.cn, tts: line.tts || line.kana || line.jp }));
     });
     units.forEach(u => {
-      u.article.forEach(line => list.push({ type: `${u.chipLabel}·综合短文`, jp: line.jp, kana: line.kana || '', cn: line.cn, tts: line.tts || line.kana || line.jp }));
+      u.article.forEach(line => list.push({ type: `${u.chipLabel}·阅读文`, jp: line.jp, kana: line.kana || '', cn: line.cn, tts: line.tts || line.kana || line.jp }));
+      if (u.sceneDialog && u.sceneDialog.lines) {
+        u.sceneDialog.lines.forEach(line => list.push({ type: `${u.chipLabel}·场景对话`, jp: line.jp, kana: line.kana || '', cn: line.cn, tts: line.tts || line.kana || line.jp }));
+      }
+      if (u.wordSpring && u.wordSpring.items) {
+        u.wordSpring.items.forEach(it => list.push({ type: `${u.chipLabel}·词语之泉`, jp: it.jp, kana: it.kana || '', cn: it.cn, tts: it.tts || it.kana || it.jp }));
+      }
     });
     return list;
   }

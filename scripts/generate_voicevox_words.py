@@ -24,6 +24,7 @@ STYLE_ID = 30  # VOICEVOX:No.7 (アナウンス)
 CIRCLE_TO_NUM = {
     "⓪": 0, "①": 1, "②": 2, "③": 3, "④": 4,
     "⑤": 5, "⑥": 6, "⑦": 7, "⑧": 8, "⑨": 9,
+    "⑩": 10, "⑪": 11, "⑫": 12,
 }
 
 SMALL_KANA = set("ャュョァィゥェォ")
@@ -125,14 +126,14 @@ const sb = { window: {} }; vm.createContext(sb);
 const files = fs.readdirSync(dataDir)
   .filter(f => /^lesson\d+\.js$/.test(f))
   .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
-for (const f of [...files, 'kosoado.js']) {
+for (const f of [...files, 'units.js', 'kosoado.js']) {
   vm.runInContext(fs.readFileSync(path.join(dataDir, f), 'utf8'), sb, { filename: f });
 }
 const items = [];
 const seen = new Set();
 function pushItem(jp, kana, tone, tts) {
   if (!tts || !tone || tone === '—') return;
-  if (jp.includes('～') || kana.includes('～')) return;
+  if (jp.includes('～') || (kana && kana.includes('～'))) return;
   if (seen.has(tts)) return;
   seen.add(tts);
   items.push({ jp, kana: kana || jp, tone, tts });
@@ -142,6 +143,9 @@ for (const l of sb.window.JP_LESSONS || []) {
     for (const it of g.items || []) pushItem(it.jp, it.kana, it.tone, it.tts);
   }
   for (const it of l.vocab || []) pushItem(it.jp, it.kana, it.tone, it.tts);
+}
+for (const u of sb.window.JP_UNITS || []) {
+  for (const it of u.wordSpring?.items || []) pushItem(it.jp, it.kana, it.tone, it.tts);
 }
 for (const r of sb.window.JP_KOSOADO?.rows || []) {
   for (const c of r.cells || []) {
@@ -205,10 +209,11 @@ def main():
     with VoiceModelFile.open(vvm_path) as model:
         synth.load_voice_model(model)
 
-    # Load existing audio_manifest.js so we keep all sentence MP3s intact
+    # Load existing audio_manifest.js: keep sentence MP3s, rebuild vv_* mappings cleanly (reusing cached vv_*.m4a on disk)
     raw = MANIFEST_PATH.read_text(encoding="utf-8")
     m = re.search(r"window\.JP_AUDIO_MAP\s*=\s*(\{.*\});", raw, re.S)
     manifest = json.loads(m.group(1)) if m else {}
+    manifest = {k: v for k, v in manifest.items() if not v.startswith("audio/vv_")}
 
     ok = 0
     skipped = []

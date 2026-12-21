@@ -33,12 +33,14 @@ async def generate_with_edge_tts(phrases, voice="ja-JP-NanamiNeural", concurrenc
 
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     sem = asyncio.Semaphore(concurrency)
-    manifest = dict(existing_manifest or {})
+    prev_manifest = dict(existing_manifest or {})
+    manifest = {}
     # Only synthesize phrases that don't already have a VOICEVOX vv_*.m4a entry!
     pending = []
     for p in phrases:
-        cur = manifest.get(p, "")
+        cur = prev_manifest.get(p, "")
         if cur.startswith("audio/vv_") and (APP_DIR / cur).exists():
+            manifest[p] = cur
             continue
         pending.append(p)
     done = 0
