@@ -2,13 +2,15 @@
   const lessons = (window.JP_LESSONS || []).slice().sort((a, b) => a.num - b.num);
   const units = window.JP_UNITS || [];
   const kosoado = window.JP_KOSOADO;
+  const categories = window.JP_CATEGORIES;
   const audioMap = window.JP_AUDIO_MAP || {};
 
   const savedView = localStorage.getItem('jp_last_view');
-  const validViews = new Set([...lessons.map(l => l.id), ...units.map(u => u.id), 'kosoado', 'favorites']);
+  const validViews = new Set([...lessons.map(l => l.id), ...units.map(u => u.id), 'categories', 'kosoado', 'favorites']);
   const state = {
     view: validViews.has(savedView) ? savedView : (lessons[0]?.id || 'l1'),
     tab: 'grammar',               // 'grammar' | 'inClass' | 'vocab' | 'texts'
+    catSection: 'all',            // 'all' | 'family' | 'time' | 'position' | 'verbs'
     hideCn: false,
     hideKana: false,
     rate: parseFloat(localStorage.getItem('jp_rate') || '1.0'),
@@ -332,6 +334,7 @@
 
     const favCount = state.favorites.length;
     $nav.innerHTML = `
+      <button class="lesson-chip special ${state.view === 'categories' ? 'active' : ''}" data-view="categories">📚 分类词汇</button>
       ${chips}
       <button class="lesson-chip special ${state.view === 'kosoado' ? 'active' : ''}" data-view="kosoado">こそあど</button>
       <button class="lesson-chip fav ${state.view === 'favorites' ? 'active' : ''}" data-view="favorites">★ 生词本${favCount ? ` (${favCount})` : ''}</button>
@@ -513,6 +516,54 @@
     return renderHero(lesson) + renderMaskToolbar('连读整课课文') + basicHtml + dialogsHtml + appliedHtml;
   }
 
+  function renderCategories() {
+    if (!categories || !categories.sections) return '';
+    const sections = categories.sections;
+    const totalWords = sections.reduce((sum, s) => sum + s.groups.reduce((gs, g) => gs + g.items.length, 0), 0);
+    const activeSections = state.catSection === 'all' ? sections : sections.filter(s => s.id === state.catSection);
+    const visibleCount = activeSections.reduce((sum, s) => sum + s.groups.reduce((gs, g) => gs + g.items.length, 0), 0);
+
+    const pillsHtml = `
+      <div class="cat-pills">
+        <button class="cat-pill ${state.catSection === 'all' ? 'active' : ''}" data-cat-sec="all">全部 (${totalWords})</button>
+        ${sections.map(s => {
+          const cnt = s.groups.reduce((a, g) => a + g.items.length, 0);
+          return `<button class="cat-pill ${state.catSection === s.id ? 'active' : ''}" data-cat-sec="${esc(s.id)}">${esc(s.label)} (${cnt})</button>`;
+        }).join('')}
+      </div>
+    `;
+
+    let gIdx = 0;
+    const groupsHtml = activeSections.map(sec =>
+      sec.groups.map(g => {
+        const gid = `catgrp-${gIdx++}`;
+        return `
+          <section class="section-card">
+            <div class="section-head">
+              <h3 class="section-title">${esc(g.group)} (${g.items.length})</h3>
+              <button class="tool-btn" data-play-group="${gid}">${PLAY_SVG} 连读</button>
+            </div>
+            ${g.note ? `<p class="section-note">${esc(g.note)}</p>` : ''}
+            <div class="word-list" data-group-id="${gid}">
+              ${g.items.map(it => renderWordCard(it, `分类·${sec.label}`)).join('')}
+            </div>
+          </section>
+        `;
+      }).join('')
+    ).join('');
+
+    return `
+      <section class="lesson-hero">
+        <span class="hero-badge">高频归类专题 · 共${totalWords}词</span>
+        <h2 class="hero-jp">${esc(categories.title)}</h2>
+        <p class="hero-cn">${esc(categories.subtitle)}</p>
+      </section>
+      ${pillsHtml}
+      ${renderMaskToolbar(`连读当前词汇 (${visibleCount})`)}
+      ${groupsHtml}
+    `;
+  }
+
   function renderKosoado() {
     const seriesHtml = kosoado.series.map(s => `
       <div class="series-card">
@@ -605,6 +656,15 @@
           const nodes = Array.from($main.querySelectorAll('.word-card[data-tts], .sentence-item[data-tts]'));
           playQueue(nodes.map(el => ({ tts: el.dataset.tts, label: el.dataset.label, el })));
         }
+      });
+    });
+
+    // Category topic filter pills
+    $main.querySelectorAll('[data-cat-sec]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopPlayback();
+        state.catSection = btn.dataset.catSec;
+        renderMain();
       });
     });
 
@@ -733,7 +793,9 @@
   }
 
   function renderMain() {
-    if (state.view === 'kosoado') {
+    if (state.view === 'categories') {
+      $main.innerHTML = renderCategories();
+    } else if (state.view === 'kosoado') {
       $main.innerHTML = renderKosoado();
     } else if (state.view === 'favorites') {
       $main.innerHTML = renderFavorites();
@@ -805,6 +867,13 @@
         u.wordSpring.items.forEach(it => list.push({ type: `${u.chipLabel}·词语之泉`, jp: it.jp, kana: it.kana || '', cn: it.cn, tts: it.tts || it.kana || it.jp }));
       }
     });
+    if (categories && categories.sections) {
+      categories.sections.forEach(sec => {
+        sec.groups.forEach(g => {
+          g.items.forEach(it => list.push({ type: `分类·${sec.label}`, jp: it.jp, kana: it.kana || '', cn: it.cn, tts: it.tts || it.kana || it.jp }));
+        });
+      });
+    }
     return list;
   }
 
@@ -895,6 +964,10 @@
       <div class="cat-unit-block">
         <div class="cat-unit-head">专题与收藏</div>
         <div class="cat-grid">
+          <button class="cat-item ${state.view === 'categories' ? 'active' : ''}" data-jump="categories">
+            <div class="cat-num">📚 归类速记</div>
+            <div class="cat-title">亲戚・月日・方位・动词</div>
+          </button>
           <button class="cat-item ${state.view === 'kosoado' ? 'active' : ''}" data-jump="kosoado">
             <div class="cat-num">专题速查</div>
             <div class="cat-title">こそあど指示词全解</div>

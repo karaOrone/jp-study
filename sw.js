@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp-study-v7';
+const CACHE_NAME = 'jp-study-v8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -34,7 +34,8 @@ const CORE_ASSETS = [
   './data/lesson23.js',
   './data/lesson24.js',
   './data/units.js',
-  './data/kosoado.js'
+  './data/kosoado.js',
+  './data/categories.js'
 ];
 
 self.addEventListener('install', event => {

@@ -126,7 +126,7 @@ const sb = { window: {} }; vm.createContext(sb);
 const files = fs.readdirSync(dataDir)
   .filter(f => /^lesson\d+\.js$/.test(f))
   .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
-for (const f of [...files, 'units.js', 'kosoado.js']) {
+for (const f of [...files, 'units.js', 'kosoado.js', 'categories.js']) {
   vm.runInContext(fs.readFileSync(path.join(dataDir, f), 'utf8'), sb, { filename: f });
 }
 const items = [];
@@ -146,6 +146,11 @@ for (const l of sb.window.JP_LESSONS || []) {
 }
 for (const u of sb.window.JP_UNITS || []) {
   for (const it of u.wordSpring?.items || []) pushItem(it.jp, it.kana, it.tone, it.tts);
+}
+for (const sec of sb.window.JP_CATEGORIES?.sections || []) {
+  for (const grp of sec.groups || []) {
+    for (const it of grp.items || []) pushItem(it.jp, it.kana, it.tone, it.tts);
+  }
 }
 for (const r of sb.window.JP_KOSOADO?.rows || []) {
   for (const c of r.cells || []) {

@@ -13,7 +13,7 @@ const lessonFiles = fs.readdirSync(dataDir)
   .filter(f => /^lesson\d+\.js$/.test(f))
   .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
 
-for (const file of [...lessonFiles, 'units.js', 'kosoado.js']) {
+for (const file of [...lessonFiles, 'units.js', 'kosoado.js', 'categories.js']) {
   const code = fs.readFileSync(path.join(dataDir, file), 'utf8');
   vm.runInContext(code, sandbox, { filename: file });
 }
@@ -55,6 +55,11 @@ for (const u of sandbox.window.JP_UNITS || []) {
   for (const it of u.wordSpring?.items || []) add(it.tts || it.kana || it.jp);
   for (const g of u.grammarSummary || []) add(g.example?.tts);
   for (const p of u.pitfalls || []) add(p.tts);
+}
+for (const sec of sandbox.window.JP_CATEGORIES?.sections || []) {
+  for (const grp of sec.groups || []) {
+    for (const it of grp.items || []) add(it.tts || it.kana || it.jp);
+  }
 }
 
 const list = Array.from(ttsSet);
