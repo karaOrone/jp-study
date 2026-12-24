@@ -1055,9 +1055,19 @@
     $audioStatusText.textContent = `1～${lessons.length}课 · ${audioCount}条语音 (VOICEVOX:No.7)`;
   }
 
-  // Register Service Worker for offline iPhone PWA support
+  // Register Service Worker for offline iPhone PWA support + auto-reload on new deployment
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloaded) {
+        reloaded = true;
+        window.location.reload();
+      }
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then(reg => reg.update().catch(() => {}))
+      .catch(() => {});
   }
 
   renderAll();

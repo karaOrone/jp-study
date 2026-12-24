@@ -1,14 +1,14 @@
-const CACHE_NAME = 'jp-study-v10';
+const CACHE_NAME = 'jp-study-v11';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=11',
+  './app.js?v=11',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
-  './data/audio_manifest.js',
+  './data/audio_manifest.js?v=11',
   './data/lesson1.js',
   './data/lesson2.js',
   './data/lesson3.js',
@@ -35,12 +35,14 @@ const CORE_ASSETS = [
   './data/lesson24.js',
   './data/units.js',
   './data/kosoado.js',
-  './data/categories.js'
+  './data/categories.js?v=11'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(CORE_ASSETS.map(u => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -73,9 +75,9 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // App code & lesson data: Network-First so updates appear immediately, offline fallback to cache
+  // App code & lesson data: Network-First (bypassing GitHub Pages 10-min HTTP cache), offline fallback to cache
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then(resp => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();
