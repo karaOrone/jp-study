@@ -1013,6 +1013,30 @@ html, body {
   font-weight: 700;
 }
 
+.word-pos.pos-adj1 {
+  background: #EBF2FC;
+  color: #2557A7;
+  font-weight: 700;
+}
+
+.word-pos.pos-adj2 {
+  background: #F3ECFA;
+  color: #6B3FA0;
+  font-weight: 700;
+}
+
+.word-pos.pos-adv {
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.word-pos.pos-conj {
+  background: #EAF4F4;
+  color: #1F6E7A;
+  font-weight: 700;
+}
+
 .verb-pair {
   background: #FAF8F4;
   border: 1px solid var(--border);

@@ -10,7 +10,7 @@
   const state = {
     view: validViews.has(savedView) ? savedView : (lessons[0]?.id || 'l1'),
     tab: 'grammar',               // 'grammar' | 'inClass' | 'vocab' | 'texts'
-    catSection: 'all',            // 'all' | 'family' | 'time' | 'position' | 'verbs' | 'transitivity'
+    catSection: 'all',            // 'all' | 'family' | 'time' | 'position' | 'verbs' | 'transitivity' | 'nouns' | 'adjectives' | 'adverbs' | 'conjunctions'
     hideCn: false,
     hideKana: false,
     rate: parseFloat(localStorage.getItem('jp_rate') || '1.0'),
@@ -398,9 +398,15 @@
     const starred = isFav(item);
     const sameKana = item.jp === item.kana;
     const tts = item.tts || item.kana || item.jp;
-    const posCls = item.pos && item.pos.startsWith('自')
-      ? 'word-pos pos-vi'
-      : (item.pos && item.pos.startsWith('他') ? 'word-pos pos-vt' : 'word-pos');
+    let posCls = 'word-pos';
+    if (item.pos) {
+      if (item.pos.startsWith('自')) posCls = 'word-pos pos-vi';
+      else if (item.pos.startsWith('他')) posCls = 'word-pos pos-vt';
+      else if (item.pos === '形1') posCls = 'word-pos pos-adj1';
+      else if (item.pos === '形2') posCls = 'word-pos pos-adj2';
+      else if (item.pos === '副') posCls = 'word-pos pos-adv';
+      else if (item.pos === '连') posCls = 'word-pos pos-conj';
+    }
     return `
       <div class="word-card" data-tts="${esc(tts)}" data-label="${esc(item.jp)}">
         <div class="word-main">
@@ -1004,7 +1010,7 @@
         <div class="cat-grid">
           <button class="cat-item ${state.view === 'categories' ? 'active' : ''}" data-jump="categories">
             <div class="cat-num">📚 归类速记</div>
-            <div class="cat-title">亲戚・月日・方位・动词・自他</div>
+            <div class="cat-title">名・形・动・副・连・自他等</div>
           </button>
           <button class="cat-item ${state.view === 'kosoado' ? 'active' : ''}" data-jump="kosoado">
             <div class="cat-num">专题速查</div>
