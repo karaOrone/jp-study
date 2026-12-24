@@ -10,7 +10,7 @@
   const state = {
     view: validViews.has(savedView) ? savedView : (lessons[0]?.id || 'l1'),
     tab: 'grammar',               // 'grammar' | 'inClass' | 'vocab' | 'texts'
-    catSection: 'all',            // 'all' | 'family' | 'time' | 'position' | 'verbs'
+    catSection: 'all',            // 'all' | 'family' | 'time' | 'position' | 'verbs' | 'transitivity'
     hideCn: false,
     hideKana: false,
     rate: parseFloat(localStorage.getItem('jp_rate') || '1.0'),
@@ -152,6 +152,8 @@
         jp: item.jp,
         kana: item.kana || '',
         tone: item.tone || '',
+        pos: item.pos || '',
+        tag: item.tag || '',
         cn: item.cn || '',
         tts: item.tts || item.kana || item.jp,
         lessonTitle: item.lessonTitle || ''
@@ -396,24 +398,60 @@
     const starred = isFav(item);
     const sameKana = item.jp === item.kana;
     const tts = item.tts || item.kana || item.jp;
+    const posCls = item.pos && item.pos.startsWith('自')
+      ? 'word-pos pos-vi'
+      : (item.pos && item.pos.startsWith('他') ? 'word-pos pos-vt' : 'word-pos');
     return `
       <div class="word-card" data-tts="${esc(tts)}" data-label="${esc(item.jp)}">
         <div class="word-main">
           <div class="word-top">
             <span class="word-jp">${esc(item.jp)}</span>
             ${item.tone && item.tone !== '—' ? `<span class="word-tone">${esc(item.tone)}</span>` : ''}
-            ${item.pos ? `<span class="word-pos">${esc(item.pos)}</span>` : ''}
+            ${item.pos ? `<span class="${posCls}">${esc(item.pos)}</span>` : ''}
             ${item.tag ? `<span class="word-tag">${esc(item.tag)}</span>` : ''}
           </div>
           ${!sameKana && item.kana ? `<div class="word-kana ${state.hideKana ? 'masked' : ''}">${esc(item.kana)}</div>` : ''}
           <div class="word-cn ${state.hideCn ? 'masked' : ''}">${esc(item.cn)}</div>
         </div>
         <div class="word-actions">
-          <button class="star-btn ${starred ? 'starred' : ''}" data-star="1" data-item='${esc(JSON.stringify({ jp: item.jp, kana: item.kana || '', tone: item.tone || '', cn: item.cn || '', tts, lessonTitle }))}' aria-label="收藏">★</button>
+          <button class="star-btn ${starred ? 'starred' : ''}" data-star="1" data-item='${esc(JSON.stringify({ jp: item.jp, kana: item.kana || '', tone: item.tone || '', pos: item.pos || '', tag: item.tag || '', cn: item.cn || '', tts, lessonTitle }))}' aria-label="收藏">★</button>
           <span class="play-btn" aria-hidden="true">${PLAY_SVG}</span>
         </div>
       </div>
     `;
+  }
+
+  function renderCategoryItems(items, lessonTitle) {
+    const hasPairs = items.some(it => it.pair != null);
+    if (!hasPairs) {
+      return items.map(it => renderWordCard(it, lessonTitle)).join('');
+    }
+    const grouped = [];
+    const byPair = new Map();
+    items.forEach(it => {
+      if (it.pair == null) {
+        grouped.push({ pair: null, list: [it] });
+        return;
+      }
+      if (!byPair.has(it.pair)) {
+        const entry = { pair: it.pair, list: [] };
+        byPair.set(it.pair, entry);
+        grouped.push(entry);
+      }
+      byPair.get(it.pair).list.push(it);
+    });
+    return grouped.map(entry => {
+      if (entry.pair == null) return renderWordCard(entry.list[0], lessonTitle);
+      const num = String(entry.pair).padStart(2, '0');
+      return `
+        <div class="verb-pair">
+          <div class="verb-pair-head">第 ${num} 组 · 自他对比</div>
+          <div class="verb-pair-body">
+            ${entry.list.map(it => renderWordCard(it, lessonTitle)).join('')}
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   function renderSentenceItem(s) {
@@ -545,7 +583,7 @@
             </div>
             ${g.note ? `<p class="section-note">${esc(g.note)}</p>` : ''}
             <div class="word-list" data-group-id="${gid}">
-              ${g.items.map(it => renderWordCard(it, `分类·${sec.label}`)).join('')}
+              ${renderCategoryItems(g.items, `分类·${sec.label}`)}
             </div>
           </section>
         `;
@@ -966,7 +1004,7 @@
         <div class="cat-grid">
           <button class="cat-item ${state.view === 'categories' ? 'active' : ''}" data-jump="categories">
             <div class="cat-num">📚 归类速记</div>
-            <div class="cat-title">亲戚・月日・方位・动词</div>
+            <div class="cat-title">亲戚・月日・方位・动词・自他</div>
           </button>
           <button class="cat-item ${state.view === 'kosoado' ? 'active' : ''}" data-jump="kosoado">
             <div class="cat-num">专题速查</div>

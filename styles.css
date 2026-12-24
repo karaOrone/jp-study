@@ -999,3 +999,47 @@ html, body {
   border-color: var(--teal);
   color: #fff;
 }
+
+/* Transitive / Intransitive Verb Pair Grouping & Badges */
+.word-pos.pos-vi {
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-weight: 700;
+}
+
+.word-pos.pos-vt {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.verb-pair {
+  background: #FAF8F4;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 7px 8px 8px;
+}
+
+.verb-pair-head {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-3);
+  padding: 0 4px 6px;
+  letter-spacing: 0.3px;
+}
+
+.verb-pair-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.verb-pair .word-card {
+  border-radius: 11px;
+  padding: 9px 11px;
+  box-shadow: none;
+}
+
+.verb-pair .word-jp {
+  font-size: 15.5px;
+}
