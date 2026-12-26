@@ -749,6 +749,33 @@
       line-height: 1.5;
     }
 
+    .drill-status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .drill-nav-btns { display: flex; align-items: center; gap: 6px; }
+    .btn-mini-nav {
+      padding: 5px 11px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--surface-soft);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+    }
+    .btn-mini-nav:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+    .btn-mini-nav:disabled { opacity: 0.42; cursor: not-allowed; }
+
     .ref-box {
       margin-top: 10px;
       padding: 11px 13px;
@@ -1191,9 +1218,9 @@
                 </select>
               </div>
               <div class="field">
-                <label for="studioLesson">课次 / 单元（单字/自测可用）</label>
+                <label id="studioLessonLabel" for="studioLesson">语法专题 / 状态筛选</label>
                 <select id="studioLesson" class="input-control">
-                  <option value="all">全书跨课覆盖</option>
+                  <option value="all">全部全书语法</option>
                 </select>
               </div>
               <div class="field">
@@ -1228,7 +1255,8 @@
           </div>
         </article>
 
-        <div id="drillCardsContainer" class="prompt-list"></div>
+        <div id="drillStatusBar" class="drill-status-bar"></div>
+        <div id="drillCardsContainer" class="prompt-list" style="margin-top:10px;"></div>
       </div>
 
       <!-- 子视图 B: 四册词库速查 & 自选出题 -->
@@ -2041,6 +2069,9 @@
       // Sentence studio runtime
       let studioView = 'drill'; // 'drill' | 'browse' | 'saved'
       let currentPrompts = [];
+      let drillOffset = 0;
+      let drillPoolSize = 0;
+      let drillIsSequential = true;
       let browsePage = 1;
       const BROWSE_PAGE_SIZE = 24;
       let pickedVocabSet = new Set();
@@ -2517,7 +2548,85 @@
         }).join('');
       }
 
-      function generateDrillsFromControls(customVocabList, forceMode) {
+      function classifyCuratedTopic(c) {
+        const s = c.gtag + ' ' + c.ghint + ' ' + c.note;
+        if (/敬语|尊他|自谦|丁宁|商务|お目にかかる|かねる|につき/.test(s)) return '敬语与商务';
+        if (/被动|使役|授受|あげる|もらう|くれる|くださる|いただく|さしあげる/.test(s)) return '被动·使役·授受';
+        if (/条件|仮定|假定|たら|ば～ほど|～ば|～と（|～なら|場合|限り|さえ|としても|ものなら|ないことには|からには|以上は|ても/.test(s)) return '条件与假设';
+        if (/转折|原因|ので|のに|から|おかげで|せいで|にもかかわらず|くせに|わりに|にしては|ものの|つつも|だけに|だけあって|ばかりに|ことから|あまり|わけだ/.test(s)) return '原因·转折·强调';
+        if (/样态|传闻|推量|そうだ|ようだ|みたいだ|らしい|はずだ|かもしれない|違いない|おそれ|かねない|わけではない|わけがない|とは限らない|にすぎない|にほかならない/.test(s)) return '推量·判断·否定';
+        return '句型·动词·综合';
+      }
+
+      function populateStudioThirdSelect() {
+        const mode = document.getElementById('studioMode').value;
+        const bookVal = document.getElementById('studioBook').value;
+        const sel = document.getElementById('studioLesson');
+        const lbl = document.getElementById('studioLessonLabel');
+        const prevVal = sel.value;
+
+        if (mode === 'curated') {
+          lbl.textContent = '语法专题 / 掌握状态';
+          const inBook = ALL_CURATED.filter(function (c) { return bookVal === 'all' || String(c.b) === bookVal; });
+          const unm = inBook.filter(function (c) { return !state.masteredDrills[c.id]; }).length;
+          const mas = inBook.length - unm;
+          const topics = ['条件与假设', '被动·使役·授受', '敬语与商务', '推量·判断·否定', '原因·转折·强调', '句型·动词·综合'];
+          let opts = '<option value="all">全部全书语法 (' + inBook.length + '句)</option>';
+          opts += '<option value="__unmastered">仅看未掌握 (' + unm + '句)</option>';
+          opts += '<option value="__mastered">仅看已掌握 (' + mas + '句)</option>';
+          topics.forEach(function (tp) {
+            const cnt = inBook.filter(function (c) { return classifyCuratedTopic(c) === tp; }).length;
+            if (cnt > 0) opts += '<option value="topic:' + tp + '">' + tp + ' (' + cnt + '句)</option>';
+          });
+          sel.innerHTML = opts;
+          if (Array.from(sel.options).some(function (o) { return o.value === prevVal; })) sel.value = prevVal;
+          else sel.value = 'all';
+        } else {
+          lbl.textContent = '课次 / 单元范围';
+          populateLessonSelect(bookVal, 'studioLesson');
+        }
+      }
+
+      function pickRandomFresh(arr, n, prevKeys, keyFn) {
+        if (!prevKeys || prevKeys.size === 0) return pickRandom(arr, n);
+        const fresh = arr.filter(function (x) { return !prevKeys.has(keyFn(x)); });
+        if (fresh.length >= n) return pickRandom(fresh, n);
+        const rest = arr.filter(function (x) { return prevKeys.has(keyFn(x)); });
+        return pickRandom(fresh, fresh.length).concat(pickRandom(rest, Math.min(n - fresh.length, rest.length)));
+      }
+
+      function renderDrillStatusBar(count, isCustom) {
+        const bar = document.getElementById('drillStatusBar');
+        if (!bar) return;
+        if (isCustom) {
+          bar.innerHTML = '<span>当前为词库自选组卷（共 ' + currentPrompts.length + ' 题）</span><div class="drill-nav-btns"><button type="button" class="btn-mini-nav" id="btnDrillNextInline">切回常规题库</button></div>';
+          document.getElementById('btnDrillNextInline').addEventListener('click', function () { generateDrillsFromControls(null, null, 0); });
+          return;
+        }
+        if (drillPoolSize === 0 || currentPrompts.length === 0) {
+          bar.innerHTML = '<span>当前筛选条件下共 0 题</span>';
+          return;
+        }
+        if (drillIsSequential) {
+          const from = drillOffset + 1;
+          const to = Math.min(drillOffset + currentPrompts.length, drillPoolSize);
+          bar.innerHTML =
+            '<span class="tabular">当前题池共 <strong>' + drillPoolSize + '</strong> 题 · 正在练习 <strong>第 ' + from + '–' + to + ' 题</strong></span>' +
+            '<div class="drill-nav-btns">' +
+              '<button type="button" class="btn-mini-nav" id="btnDrillPrevInline" ' + (drillOffset <= 0 ? 'disabled' : '') + '>&larr; 上一组</button>' +
+              '<button type="button" class="btn-mini-nav" id="btnDrillNextInline">下一组 &rarr;</button>' +
+            '</div>';
+          document.getElementById('btnDrillPrevInline').addEventListener('click', function () { generateDrillsFromControls(null, null, -1); });
+          document.getElementById('btnDrillNextInline').addEventListener('click', function () { generateDrillsFromControls(null, null, 1); });
+        } else {
+          bar.innerHTML =
+            '<span class="tabular">当前题池共 <strong>' + drillPoolSize + '</strong> 题 · 随机不重复抽题（每次 ' + currentPrompts.length + ' 题）</span>' +
+            '<div class="drill-nav-btns"><button type="button" class="btn-mini-nav" id="btnDrillNextInline">🎲 换一批新题</button></div>';
+          document.getElementById('btnDrillNextInline').addEventListener('click', function () { generateDrillsFromControls(null, null, 1); });
+        }
+      }
+
+      function generateDrillsFromControls(customVocabList, forceMode, navStep) {
         const bookVal = document.getElementById('studioBook').value;
         const lessonVal = document.getElementById('studioLesson').value;
         const mode = forceMode || document.getElementById('studioMode').value;
@@ -2530,48 +2639,90 @@
           if (mode === 'combo' && customVocabList.length >= 2) {
             const g = withGrammar ? getGrammarForBook(customVocabList[0].b) : null;
             currentPrompts = [{
-              id: 'p-custom-combo-' + Date.now(),
-              mode: 'combo',
-              words: customVocabList,
-              grammar: g,
-              draft: '',
-              saved: false,
-              refOpen: false
+              id: 'p-custom-combo-' + Date.now(), mode: 'combo', words: customVocabList,
+              grammar: g, draft: '', saved: false, refOpen: false
             }];
           } else {
             currentPrompts = customVocabList.map(function (v, i) {
-              return {
-                id: 'p-custom-' + Date.now() + '-' + i,
-                mode: 'single',
-                words: [v],
-                grammar: withGrammar ? getGrammarForBook(v.b) : null,
-                draft: '',
-                saved: false,
-                refOpen: false
-              };
+              return { id: 'p-custom-' + Date.now() + '-' + i, mode: 'single', words: [v], grammar: withGrammar ? getGrammarForBook(v.b) : null, draft: '', saved: false, refOpen: false };
             });
           }
+          renderDrillStatusBar(currentPrompts.length, true);
           renderDrillCards();
           return;
         }
 
         const count = (filterVal === 'seq5' || filterVal === 'rand5' || filterVal === 'all5') ? 5 : 3;
+        const isSeq = (filterVal === 'seq3' || filterVal === 'seq5' || filterVal === 'all5');
+        drillIsSequential = isSeq;
+
+        if (navStep === 0 || navStep === undefined) drillOffset = 0;
+
+        // Collect currently shown keys so random mode NEVER repeats the same batch back-to-back
+        const prevKeys = new Set();
+        currentPrompts.forEach(function (p) {
+          if (p.mode === 'curated' && p.curated) prevKeys.add(p.curated.id);
+          else if (p.mode === 'translate' && p.drill) prevKeys.add(String(p.drill.idx));
+          else if (p.words) p.words.forEach(function (w) { prevKeys.add(String(w.idx)); });
+        });
+
+        function sliceSequential(pool, keyFn) {
+          drillPoolSize = pool.length;
+          if (pool.length === 0) { drillOffset = 0; return []; }
+          if (navStep === 1) {
+            // Find the last currently shown item still in pool so mastering items never skips the next unseen sentence
+            let lastShownIdx = -1;
+            if (keyFn && prevKeys.size > 0) {
+              for (let i = pool.length - 1; i >= 0; i--) {
+                if (prevKeys.has(keyFn(pool[i]))) { lastShownIdx = i; break; }
+              }
+            }
+            if (lastShownIdx !== -1) {
+              drillOffset = lastShownIdx + 1;
+            } else if (prevKeys.size > 0 && drillOffset === 0) {
+              // All previous items were marked mastered and removed from pool, so new pool[0] is already the next batch!
+              drillOffset = 0;
+            } else {
+              drillOffset += count;
+            }
+            if (drillOffset >= pool.length) {
+              drillOffset = 0;
+              showToast('已翻完本筛选池全部题目，回到第 1 题');
+            }
+          } else if (navStep === -1) {
+            drillOffset = Math.max(0, drillOffset - count);
+          } else if (drillOffset >= pool.length) {
+            drillOffset = 0;
+          }
+          return pool.slice(drillOffset, drillOffset + count);
+        }
 
         if (mode === 'curated') {
           let pool = ALL_CURATED.filter(function (c) {
-            return bookVal === 'all' || String(c.b) === bookVal;
+            if (bookVal !== 'all' && String(c.b) !== bookVal) return false;
+            if (lessonVal === '__unmastered') return !state.masteredDrills[c.id];
+            if (lessonVal === '__mastered') return Boolean(state.masteredDrills[c.id]);
+            if (lessonVal && lessonVal.indexOf('topic:') === 0) {
+              return classifyCuratedTopic(c) === lessonVal.slice(6);
+            }
+            return true;
           });
-          const unmastered = pool.filter(function (c) { return !state.masteredDrills[c.id]; });
-          const usePool = (filterVal !== 'all5' && unmastered.length > 0) ? unmastered : pool;
-          let picked;
-          if (filterVal === 'seq3' || filterVal === 'seq5') {
-            picked = usePool.slice(0, Math.min(count, usePool.length));
-          } else {
-            picked = pickRandom(usePool, Math.min(count, usePool.length));
+
+          let usePool = pool;
+          if (lessonVal !== '__mastered' && lessonVal !== '__unmastered' && filterVal !== 'all5') {
+            const unmastered = pool.filter(function (c) { return !state.masteredDrills[c.id]; });
+            if (unmastered.length > 0) usePool = unmastered;
           }
+
+          drillPoolSize = usePool.length;
+          const picked = isSeq
+            ? sliceSequential(usePool, function (c) { return c.id; })
+            : pickRandomFresh(usePool, Math.min(count, usePool.length), prevKeys, function (c) { return c.id; });
+
           currentPrompts = picked.map(function (c, i) {
             return { id: 'p-cur-' + Date.now() + '-' + i, mode: 'curated', curated: c, draft: '', saved: false, refOpen: false };
           });
+          renderDrillStatusBar(count, false);
           renderDrillCards();
           return;
         }
@@ -2579,7 +2730,7 @@
         if (mode === 'translate') {
           let pool = ALL_DRILLS.filter(function (d) {
             if (bookVal !== 'all' && String(d.b) !== bookVal) return false;
-            if (lessonVal !== 'all') {
+            if (lessonVal !== 'all' && lessonVal.indexOf('topic:') !== 0 && lessonVal.indexOf('__') !== 0) {
               if (d.b === 0) {
                 const unitOfLesson = Math.floor((Number(lessonVal) - 1) / 4) + 1;
                 if (d.l !== unitOfLesson) return false;
@@ -2589,14 +2740,26 @@
             }
             return true;
           });
-          if (pool.length === 0) {
-            pool = ALL_DRILLS;
-            showToast('该课次暂无独立自测题，已从全库抽取教材中译日题');
+          // 中级上 PDF 为三圆词汇表无独立自测题，自动切入中级上 50 句精选固定中译日
+          if (pool.length === 0 && bookVal === '2') {
+            const zsCurated = ALL_CURATED.filter(function (c) { return c.b === 2; });
+            drillPoolSize = zsCurated.length;
+            const pickedC = isSeq ? sliceSequential(zsCurated, function (c) { return c.id; }) : pickRandomFresh(zsCurated, Math.min(count, zsCurated.length), prevKeys, function (c) { return c.id; });
+            currentPrompts = pickedC.map(function (c, i) {
+              return { id: 'p-cur-' + Date.now() + '-' + i, mode: 'curated', curated: c, draft: '', saved: false, refOpen: false };
+            });
+            renderDrillStatusBar(count, false);
+            renderDrillCards();
+            return;
           }
-          const picked = pickRandom(pool, Math.min(count, pool.length));
+          drillPoolSize = pool.length;
+          const picked = isSeq
+            ? sliceSequential(pool, function (d) { return String(d.idx); })
+            : pickRandomFresh(pool, Math.min(count, pool.length), prevKeys, function (d) { return String(d.idx); });
           currentPrompts = picked.map(function (d, i) {
             return { id: 'p-tr-' + Date.now() + '-' + i, mode: 'translate', drill: d, draft: '', saved: false, refOpen: false };
           });
+          renderDrillStatusBar(count, false);
           renderDrillCards();
           return;
         }
@@ -2604,14 +2767,16 @@
         // Single or Combo vocab mode
         let pool = ALL_VOCAB.filter(function (v) {
           if (bookVal !== 'all' && String(v.b) !== bookVal) return false;
-          if (lessonVal !== 'all' && String(v.l) !== lessonVal) return false;
+          if (lessonVal !== 'all' && lessonVal.indexOf('topic:') !== 0 && lessonVal.indexOf('__') !== 0 && String(v.l) !== lessonVal) return false;
           if (filterVal === 'fav') return Boolean(state.vocabFavs[vocabKey(v)]);
           return true;
         });
 
         if (filterVal === 'fav' && pool.length === 0) {
           showToast('当前范围内还没有收藏生词，请先在词库中点击 ☆ 收藏');
+          drillPoolSize = 0;
           currentPrompts = [];
+          renderDrillStatusBar(count, false);
           renderDrillCards();
           return;
         }
@@ -2621,43 +2786,39 @@
           if (priority.length >= 3) pool = priority;
         }
 
+        drillPoolSize = pool.length;
         if (pool.length === 0) {
           currentPrompts = [];
+          renderDrillStatusBar(count, false);
           renderDrillCards();
           return;
         }
 
         if (mode === 'combo') {
+          drillIsSequential = false;
           const comboCount = Math.min(count, Math.max(1, Math.floor(pool.length / 2)));
-          const needed = pickRandom(pool, Math.min(pool.length, comboCount * 3));
+          const needed = pickRandomFresh(pool, Math.min(pool.length, comboCount * 3), prevKeys, function (v) { return String(v.idx); });
           currentPrompts = [];
           for (let i = 0; i < comboCount; i++) {
             const slice = needed.slice(i * 3, i * 3 + 3);
             if (slice.length < 2) break;
             currentPrompts.push({
-              id: 'p-cb-' + Date.now() + '-' + i,
-              mode: 'combo',
-              words: slice,
-              grammar: withGrammar ? getGrammarForBook(slice[0].b) : null,
-              draft: '',
-              saved: false,
-              refOpen: false
+              id: 'p-cb-' + Date.now() + '-' + i, mode: 'combo', words: slice,
+              grammar: withGrammar ? getGrammarForBook(slice[0].b) : null, draft: '', saved: false, refOpen: false
             });
           }
         } else {
-          const picked = pickRandom(pool, Math.min(count, pool.length));
+          const picked = isSeq
+            ? sliceSequential(pool, function (v) { return String(v.idx); })
+            : pickRandomFresh(pool, Math.min(count, pool.length), prevKeys, function (v) { return String(v.idx); });
           currentPrompts = picked.map(function (v, i) {
             return {
-              id: 'p-sg-' + Date.now() + '-' + i,
-              mode: 'single',
-              words: [v],
-              grammar: withGrammar ? getGrammarForBook(v.b) : null,
-              draft: '',
-              saved: false,
-              refOpen: false
+              id: 'p-sg-' + Date.now() + '-' + i, mode: 'single', words: [v],
+              grammar: withGrammar ? getGrammarForBook(v.b) : null, draft: '', saved: false, refOpen: false
             };
           });
         }
+        renderDrillStatusBar(count, false);
         renderDrillCards();
       }
 
@@ -3523,23 +3684,29 @@
           if (!card) return;
           const b = card.getAttribute('data-select-gbook');
           document.getElementById('studioBook').value = b;
-          populateLessonSelect(b, 'studioLesson');
-          generateDrillsFromControls();
+          document.getElementById('studioLesson').value = 'all';
+          populateStudioThirdSelect();
+          generateDrillsFromControls(null, null, 0);
         });
 
         document.getElementById('studioBook').addEventListener('change', function () {
-          populateLessonSelect(this.value, 'studioLesson');
-          generateDrillsFromControls();
+          document.getElementById('studioLesson').value = 'all';
+          populateStudioThirdSelect();
+          generateDrillsFromControls(null, null, 0);
         });
-        document.getElementById('studioLesson').addEventListener('change', function () { generateDrillsFromControls(); });
-        document.getElementById('studioMode').addEventListener('change', function () { generateDrillsFromControls(); });
-        document.getElementById('studioFilter').addEventListener('change', function () { generateDrillsFromControls(); });
+        document.getElementById('studioLesson').addEventListener('change', function () { generateDrillsFromControls(null, null, 0); });
+        document.getElementById('studioMode').addEventListener('change', function () {
+          document.getElementById('studioLesson').value = 'all';
+          populateStudioThirdSelect();
+          generateDrillsFromControls(null, null, 0);
+        });
+        document.getElementById('studioFilter').addEventListener('change', function () { generateDrillsFromControls(null, null, 0); });
         document.getElementById('chkShowKw').addEventListener('change', function () { renderDrillCards(); });
         document.getElementById('chkGrammarHint').addEventListener('change', function () {
           if (document.getElementById('studioMode').value === 'curated') renderDrillCards();
-          else generateDrillsFromControls();
+          else generateDrillsFromControls(null, null, 'stay');
         });
-        document.getElementById('btnGenerateDrills').addEventListener('click', function () { generateDrillsFromControls(); });
+        document.getElementById('btnGenerateDrills').addEventListener('click', function () { generateDrillsFromControls(null, null, 1); });
 
         document.getElementById('btnCopyAiPrompt').addEventListener('click', function () {
           if (currentPrompts.length === 0) { showToast('当前没有造句题可复制'); return; }
@@ -3583,6 +3750,7 @@
             else state.masteredDrills[cid] = true;
             saveState();
             renderGrammarBookStrip();
+            populateStudioThirdSelect();
             renderDrillCards();
             showToast(state.masteredDrills[cid] ? '已标记掌握！全书语法通关进度 +1' : '已取消掌握标记');
             return;
@@ -3958,7 +4126,7 @@
       }
 
       /* ======================== 启动 ======================== */
-      populateLessonSelect('1', 'studioLesson');
+      populateStudioThirdSelect();
       populateLessonSelect('all', 'browseLesson');
       bindEvents();
       renderAll();
